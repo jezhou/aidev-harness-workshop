@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="en">
+<!-- space: jezhou/harness-leaderboard -->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harness Leaderboard</title>
+<style>
+:root {
+  --bg: #f6f6f4; --card: #ffffff; --text: #1d1d1f; --muted: #6b6b70; --line: #e3e3e0;
+  --pass: #1f7a45; --pass-bg: #e2f3e8; --fail: #b8382f; --fail-bg: #fbe5e2; --mixed-bg: #fff1cc;
+  --bar: #3b6fd8; --bar-soft: #cbd9f6; --mock: #8a5a00; --mock-bg: #ffecbf; --measured: #1f7a45; --measured-bg: #e2f3e8;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141416; --card: #1d1d20; --text: #ececee; --muted: #9a9aa2; --line: #303036;
+    --pass: #5cc98a; --pass-bg: #163222; --fail: #ef7a72; --fail-bg: #3a1c1a; --mixed-bg: #3a3014;
+    --bar: #5b8cf0; --bar-soft: #263a66; --mock: #ffcf6b; --mock-bg: #3a3014; --measured: #5cc98a; --measured-bg: #163222;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 920px; margin: 0 auto; padding: 32px 16px 64px; }
+h1 { font-size: 24px; margin: 0 0 4px; }
+.sub { color: var(--muted); margin: 0 0 20px; }
+.verdict { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--bar); border-radius: 10px; padding: 16px 18px; font-size: 17px; margin-bottom: 8px; }
+.verdict .note { display: block; color: var(--muted); font-size: 14px; margin-top: 6px; }
+h2 { font-size: 16px; margin: 28px 0 10px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; }
+th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+tr:last-child td { border-bottom: 0; }
+th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.rank { color: var(--muted); width: 1%; }
+.name { font-weight: 600; }
+.badge { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; margin-left: 8px; vertical-align: 1px; }
+.badge.mock { background: var(--mock-bg); color: var(--mock); }
+.badge.measured { background: var(--measured-bg); color: var(--measured); }
+.rate { display: flex; align-items: center; gap: 10px; min-width: 200px; }
+.track { flex: 1; height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; }
+.fill { height: 100%; background: var(--bar); }
+.rate span { font-variant-numeric: tabular-nums; min-width: 86px; }
+#grid th.h { text-align: center; }
+#grid th.h .badge { display: block; margin: 2px auto 0; width: max-content; }
+.cell { text-align: center; font-weight: 700; }
+.cell.pass { background: var(--pass-bg); color: var(--pass); }
+.cell.fail { background: var(--fail-bg); color: var(--fail); }
+.cell.mixed { background: var(--mixed-bg); }
+.cell.none { color: var(--muted); font-weight: 400; }
+.status { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; color: var(--muted); font-size: 14px; margin-top: 24px; }
+.key { display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--muted); font-size: 13px; margin: -4px 0 10px; }
+.key i { display: inline-block; width: 20px; height: 10px; margin-right: 6px; border-radius: 0 3px 3px 0; vertical-align: -1px; background: var(--bar); }
+.chart { display: grid; grid-template-columns: max-content 1fr max-content; column-gap: 14px; padding: 12px 16px 10px; }
+.crow { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; height: 46px; padding: 0 6px; margin: 0 -6px; border-radius: 6px; outline: none; }
+.crow:not(.axis):hover, .crow:focus-visible { background: color-mix(in srgb, var(--bar) 8%, transparent); }
+.crow .badge { margin-left: 6px; }
+.plot { position: relative; height: 100%; background-image: linear-gradient(to right, var(--line) 1px, transparent 1px); background-size: 25% 100%; border-right: 1px solid var(--line); }
+.bar { position: absolute; left: 0; top: 50%; height: 24px; transform: translateY(-50%); background: var(--bar); border-radius: 0 4px 4px 0; }
+.bar.mock, .key i.mock { background: repeating-linear-gradient(135deg, var(--bar) 0 5px, var(--bar-soft) 5px 9px); }
+.clabel { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.clabel span { color: var(--muted); }
+.crow.axis { height: 22px; }
+.ticks { position: relative; height: 100%; font-size: 12px; color: var(--muted); }
+.ticks span { position: absolute; top: 2px; transform: translateX(-50%); }
+.ticks span:first-child { transform: none; }
+.ticks span:last-child { transform: translateX(-100%); }
+#tip { position: fixed; z-index: 10; pointer-events: none; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 13px; line-height: 1.6; box-shadow: 0 6px 20px rgba(0, 0, 0, .18); }
+#tip .tip-title { font-weight: 700; font-size: 14px; }
+.key i.dot { width: 10px; height: 10px; border-radius: 50%; vertical-align: 0; }
+.key i.dot.mock { background: var(--bar-soft); box-shadow: inset 0 0 0 2px var(--bar); }
+.scatter-card { padding: 12px 16px 8px; }
+.scatter { display: block; }
+.scatter .grid { stroke: var(--line); stroke-width: 1; }
+.scatter .tick, .scatter .axis-label { fill: var(--muted); font-size: 12px; }
+.scatter .dot { fill: var(--bar); stroke: var(--card); stroke-width: 2; }
+.scatter .dot.mock { fill: var(--bar-soft); stroke: var(--bar); }
+.scatter .hit { fill: transparent; }
+.scatter .plabel { fill: var(--text); font-size: 13px; font-weight: 600; }
+.scatter .pt { outline: none; }
+.scatter .pt:hover .dot, .scatter .pt:focus .dot { stroke-width: 3; }
+details.more { margin-top: 28px; }
+details.more summary { cursor: pointer; font-weight: 600; }
+button { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
+button:disabled { opacity: .6; cursor: default; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Harness leaderboard</h1>
+  <p class="sub">Same model (GLM-5.3-Flash), same Terminal-Bench 2.1 tasks. Only the harness changes.</p>
+  <div class="verdict" id="verdict"></div>
+
+  <h2>Share of tasks solved, best first</h2>
+  <div class="key">
+    <span><i></i>your measured run</span>
+    <span><i class="mock"></i>mock (made-up sample data)</span>
+    <span>Hover a bar for cost and time.</span>
+  </div>
+  <div class="card chart" id="chart"></div>
+
+  <h2>Tasks solved against cost</h2>
+  <div class="key">
+    <span><i class="dot"></i>your measured run</span>
+    <span><i class="dot mock"></i>mock</span>
+    <span>Best is top left: more tasks solved for less money.</span>
+  </div>
+  <div class="card scatter-card" id="scatter"></div>
+  <div id="tip" hidden></div>
+
+  <details class="more">
+  <summary>Show the numbers and every task</summary>
+  <h2>Ranking</h2>
+  <div class="card">
+    <table id="ranking">
+      <thead>
+        <tr>
+          <th class="rank">#</th>
+          <th>Harness</th>
+          <th>Pass rate</th>
+          <th class="num">Cost per solved task</th>
+          <th class="num">Total cost</th>
+          <th class="num">Avg time per task</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <h2>Every task</h2>
+  <div class="card"><table id="grid"></table></div>
+  </details>
+
+  <div class="status">
+    <span id="status"></span>
+    <button id="refresh" type="button">Check for measured results</button>
+  </div>
+</main>
+<script>
+const SAMPLE = [{"cell_id":"pi__kv-store-grpc__0","harness":"pi","harness_version":"0.0.0","task":"kv-store-grpc","trial":0,"model":"zai-org/GLM-5.3-Flash","reward":1.0,"passed":true,"started_at":"2026-01-01T00:00:00Z","finished_at":"2026-01-01T00:01:00Z","wall_s":60.0,"n_input_tokens":40000,"n_cached_tokens":20000,"n_output_tokens":400,"n_calls":4,"cost_usd":0.002,"error":null,"hf_user":"sample","runner_version":"sample","sandbox_id":null,"trajectory_url":null,"provider":"sample","n_provider_errors":0,"source":"sample"},{"cell_id":"pi__pypi-server__0","harness":"pi","harness_version":"0.0.0","task":"pypi-server","trial":0,"model":"zai-org/GLM-5.3-Flash","reward":1.0,"passed":true,"started_at":"2026-01-01T00:00:00Z","finished_at":"2026-01-01T00:01:10Z","wall_s":70.0,"n_input_tokens":50000,"n_cached_tokens":25000,"n_output_tokens":500,"n_calls":5,"cost_usd":0.003,"error":null,"hf_user":"sample","runner_version":"sample","sandbox_id":null,"trajectory_url":null,"provider":"sample","n_provider_errors":0,"source":"sample"},{"cell_id":"pi__nginx-request-logging__0","harness":"pi","harness_version":"0.0.0","task":"nginx-request-logging","trial":0,"model":"zai-org/GLM-5.3-Flash","reward":1.0,"passed":true,"started_at":"2026-01-01T00:00:00Z","finished_at":"2026-01-01T00:01:20Z","wall_s":80.0,"n_input_tokens":60000,"n_cached_tokens":30000,"n_output_tokens":600,"n_calls":6,"cost_usd":0.004,"error":null,"hf_user":"sample","runner_version":"sample","sandbox_id":null,"trajectory_url":null,"provider":"sample","n_provider_errors":0,"source":"sample"},{"cell_id":"pi__log-summary-date-ranges__0","harness":"pi","harness_version":"0.0.0","task":"log-summary-date-ranges","trial":0,"model":"zai-org/GLM-5.3-Flash","reward":1.0,"passed":true,"started_at":"2026-01-01T00:00:00Z","finished_at":"2026-01-01T00:01:30Z","wall_s":90.0,"n_input_tokens":70000,"n_cached_tokens":35000,"n_output_tokens":700,"n_calls":7,"cost_usd":0.005,"error":null,"hf_user":"sample","runner_version":"sample","sandbox_id":null,"trajectory_url":null,"provider":"sample","n_provider_errors":0,"source":"sample"},{"cell_id":"pi__sanitize-git-repo__0","harness":"pi","harness_version":"0.0.0","task":"sanitize-git-repo","trial":0,"model":"zai-org/GLM-5.3-Flash","reward":0.0,"passed":false,"started_at":"2026-01-01T00:00:00Z","finished_at":"2026-01-01T00:01:40Z","wall_s":100.0,"n_input_tokens":80000,"n_cached_tokens":40000,"n_output_tokens":800,"n_calls":8,"cost_usd":0.006,"error":null,"hf_user":"sample","runner_version":"sample","sandbox_id":null,"trajectory_url":null,"provider":"sample","n_provider_errors":0,"source":"sample"},{"cell_id":"qwen-code__kv-store-grpc__0","harness":"qwen-code","harness_version":"0.0.0","task":"kv-store-grpc","trial":0,"model":"zai-org/GLM-5.3-Flash","reward":0.0,"passed":false,"started_at":"2026-01-01T00:00:00Z","finished_at":"2026-01-01T00:01:30Z","wall_s":90.0,"n_input_tokens":80000,"n_cached_tokens":40000,"n_output_tokens":800,"n_calls":8,"cost_usd":0.005,"error":null,"hf_user":"sample","runner_version":"sample","sandbox_id":null,"trajectory_url":null,"provider":"sample","n_provider_errors":0,"source":"sample"},{"cell_id":"qwen-code__pypi-server__0","harness":"qwen-code","harness_version":"0.0.0","task":"pypi-server","trial":0,"model":"zai-org/GLM-5.3-Flash","reward":1.0,"passed":true,"started_at":"2026-01-01T00:00:00Z","finished_at":"2026-01-01T00:01:40Z","wall_s":100.0,"n_input_tokens":90000,"n_cached_tokens":45000,"n_output_tokens":900,"n_calls":9,"cost_usd":0.006,"error":null,"hf_user":"sample","runner_version":"sample","sandbox_id":null,"trajectory_url":null,"provider":"sample","n_provider_errors":0,"source":"sample"},{"cell_id":"qwen-code__nginx-request-logging__0","harness":"qwen-code","harness_version":"0.0.0","task":"nginx-request-logging","trial":0,"model":"zai-org/GLM-5.3-Flash","reward":1.0,"passed":true,"started_at":"2026-01-01T00:00:00Z","finished_at":"2026-01-01T00:01:50Z","wall_s":110.0,"n_input_tokens":100000,"n_cached_tokens":50000,"n_output_tokens":1000,"n_calls":10,"cost_usd":0.007,"error":null,"hf_user":"sample","runner_version":"sample","sandbox_id":null,"trajectory_url":null,"provider":"sample","n_provider_errors":0,"source":"sample"},{"cell_id":"qwen-code__log-summary-date-ranges__0","harness":"qwen-code","harness_version":"0.0.0","task":"log-summary-date-ranges","trial":0,"model":"zai-org/GLM-5.3-Flash","reward":0.0,"passed":false,"started_at":"2026-01-01T00:00:00Z","finished_at":"2026-01-01T00:02:00Z","wall_s":120.0,"n_input_tokens":110000,"n_cached_tokens":55000,"n_output_tokens":1100,"n_calls":11,"cost_usd":0.008,"error":null,"hf_user":"sample","runner_version":"sample","sandbox_id":null,"trajectory_url":null,"provider":"sample","n_provider_errors":0,"source":"sample"},{"cell_id":"qwen-code__sanitize-git-repo__0","harness":"qwen-code","harness_version":"0.0.0","task":"sanitize-git-repo","trial":0,"model":"zai-org/GLM-5.3-Flash","reward":1.0,"passed":true,"started_at":"2026-01-01T00:00:00Z","finished_at":"2026-01-01T00:02:10Z","wall_s":130.0,"n_input_tokens":120000,"n_cached_tokens":60000,"n_output_tokens":1200,"n_calls":12,"cost_usd":0.009,"error":null,"hf_user":"sample","runner_version":"sample","sandbox_id":null,"trajectory_url":null,"provider":"sample","n_provider_errors":0,"source":"sample"},{"cell_id":"openclaw__kv-store-grpc__0","harness":"openclaw","harness_version":"0.0.0","task":"kv-store-grpc","trial":0,"model":"zai-org/GLM-5.3-Flash","reward":0.0,"passed":false,"started_at":"2026-01-01T00:00:00Z","finished_at":"2026-01-01T00:03:00Z","wall_s":180.0,"n_input_tokens":60000,"n_cached_tokens":30000,"n_output_tokens":600,"n_calls":6,"cost_usd":0.004,"error":null,"hf_user":"sample","runner_version":"sample","sandbox_id":null,"trajectory_url":null,"provider":"sample","n_provider_errors":0,"source":"sample"},{"cell_id":"openclaw__pypi-server__0","harness":"openclaw","harness_version":"0.0.0","task":"pypi-server","trial":0,"model":"zai-org/GLM-5.3-Flash","reward":0.0,"passed":false,"started_at":"2026-01-01T00:00:00Z","finished_at":"2026-01-01T00:03:10Z","wall_s":190.0,"n_input_tokens":70000,"n_cached_tokens":35000,"n_output_tokens":700,"n_calls":7,"cost_usd":0.005,"error":null,"hf_user":"sample","runner_version":"sample","sandbox_id":null,"trajectory_url":null,"provider":"sample","n_provider_errors":0,"source":"sample"},{"cell_id":"openclaw__nginx-request-logging__0","harness":"openclaw","harness_version":"0.0.0","task":"nginx-request-logging","trial":0,"model":"zai-org/GLM-5.3-Flash","reward":1.0,"passed":true,"started_at":"2026-01-01T00:00:00Z","finished_at":"2026-01-01T00:03:20Z","wall_s":200.0,"n_input_tokens":80000,"n_cached_tokens":40000,"n_output_tokens":800,"n_calls":8,"cost_usd":0.006,"error":null,"hf_user":"sample","runner_version":"sample","sandbox_id":null,"trajectory_url":null,"provider":"sample","n_provider_errors":0,"source":"sample"},{"cell_id":"openclaw__log-summary-date-ranges__0","harness":"openclaw","harness_version":"0.0.0","task":"log-summary-date-ranges","trial":0,"model":"zai-org/GLM-5.3-Flash","reward":0.0,"passed":false,"started_at":"2026-01-01T00:00:00Z","finished_at":"2026-01-01T00:03:30Z","wall_s":210.0,"n_input_tokens":90000,"n_cached_tokens":45000,"n_output_tokens":900,"n_calls":9,"cost_usd":0.007,"error":null,"hf_user":"sample","runner_version":"sample","sandbox_id":null,"trajectory_url":null,"provider":"sample","n_provider_errors":0,"source":"sample"},{"cell_id":"openclaw__sanitize-git-repo__0","harness":"openclaw","harness_version":"0.0.0","task":"sanitize-git-repo","trial":0,"model":"zai-org/GLM-5.3-Flash","reward":0.0,"passed":false,"started_at":"2026-01-01T00:00:00Z","finished_at":"2026-01-01T00:03:40Z","wall_s":220.0,"n_input_tokens":100000,"n_cached_tokens":50000,"n_output_tokens":1000,"n_calls":10,"cost_usd":0.008,"error":null,"hf_user":"sample","runner_version":"sample","sandbox_id":null,"trajectory_url":null,"provider":"sample","n_provider_errors":0,"source":"sample"}];
+const USER = "jezhou";
+const MEASURED_URL = `https://huggingface.co/buckets/${USER}/harness-results/resolve/results.json`;
+const POLL_MS = 60000;
+
+let measured = [];
+let lastCheck = null;
+let lastFetch = 0;
+
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") node.className = v;
+    else node.setAttribute(k, v);
+  }
+  for (const c of children) if (c !== null && c !== undefined) node.append(c);
+  return node;
+}
+
+function badge(isMock) {
+  return el("span", { class: isMock ? "badge mock" : "badge measured" }, isMock ? "mock" : "measured");
+}
+
+function money(v) {
+  if (!Number.isFinite(v)) return "—";
+  return "$" + Number(v.toFixed(v < 0.01 ? 4 : 3)).toString();
+}
+
+function seconds(v) {
+  return Number.isFinite(v) ? `${Math.round(v)} s` : "—";
+}
+
+function activeRecords() {
+  const measuredHarnesses = new Set(measured.map(r => r.harness));
+  const sample = SAMPLE.filter(r => !measuredHarnesses.has(r.harness));
+  return { records: [...measured, ...sample], measuredHarnesses };
+}
+
+function summarize(records, measuredHarnesses) {
+  const byHarness = new Map();
+  for (const r of records) {
+    if (!byHarness.has(r.harness)) byHarness.set(r.harness, []);
+    byHarness.get(r.harness).push(r);
+  }
+  return [...byHarness].map(([harness, rs]) => {
+    const solved = rs.filter(r => r.passed === true).length;
+    const cost = rs.reduce((s, r) => s + (Number(r.cost_usd) || 0), 0);
+    const time = rs.reduce((s, r) => s + (Number(r.wall_s) || 0), 0) / rs.length;
+    return {
+      harness, records: rs, trials: rs.length, solved,
+      rate: solved / rs.length, cost,
+      costPerSolved: solved ? cost / solved : Infinity,
+      avgTime: time,
+      mock: !measuredHarnesses.has(harness),
+    };
+  }).sort((a, b) =>
+    b.rate - a.rate || a.costPerSolved - b.costPerSolved || a.harness.localeCompare(b.harness));
+}
+
+function renderVerdict(rows) {
+  const box = document.getElementById("verdict");
+  box.replaceChildren();
+  if (!rows.length) { box.append("No results yet."); return; }
+  const top = rows[0];
+  box.append(
+    "Best so far: ", el("strong", {}, top.harness), badge(top.mock),
+    ` solves ${top.solved} of ${top.trials} tasks (${Math.round(top.rate * 100)}%) at ${money(top.costPerSolved)} per solved task.`
+  );
+  const allMock = rows.every(r => r.mock);
+  const note = allMock
+    ? "Every row is made-up sample data. Measured harnesses replace their mock rows as soon as you run them."
+    : `Each harness ran each task once, so one task more or less moves a pass rate by ${Math.round(100 / top.trials)} points.`;
+  box.append(el("span", { class: "note" }, note));
+}
+
+function renderRanking(rows) {
+  const body = document.querySelector("#ranking tbody");
+  body.replaceChildren(...rows.map((r, i) => el("tr", {},
+    el("td", { class: "rank" }, String(i + 1)),
+    el("td", {}, el("span", { class: "name" }, r.harness), badge(r.mock)),
+    el("td", {}, el("div", { class: "rate" },
+      el("div", { class: "track" }, el("div", { class: "fill", style: `width:${(r.rate * 100).toFixed(1)}%` })),
+      el("span", {}, `${r.solved}/${r.trials} · ${Math.round(r.rate * 100)}%`))),
+    el("td", { class: "num" }, money(r.costPerSolved)),
+    el("td", { class: "num" }, money(r.cost)),
+    el("td", { class: "num" }, seconds(r.avgTime)),
+  )));
+}
+
+function renderGrid(rows) {
+  const tasks = [...new Set(rows.flatMap(r => r.records.map(x => x.task)))].sort();
+  const head = el("tr", {}, el("th", {}, "Task"),
+    ...rows.map(r => el("th", { class: "h" }, r.harness, badge(r.mock))),
+    el("th", { class: "num" }, "Solved by"));
+  const body = tasks.map(task => {
+    let solvedBy = 0;
+    const cells = rows.map(r => {
+      const rs = r.records.filter(x => x.task === task);
+      if (!rs.length) return el("td", { class: "cell none" }, "–");
+      const passed = rs.filter(x => x.passed === true).length;
+      if (passed > 0) solvedBy++;
+      const title = rs.map(x => `${x.passed ? "passed" : "failed"} in ${seconds(Number(x.wall_s))}, ${money(Number(x.cost_usd))}`).join("; ");
+      if (passed === rs.length) return el("td", { class: "cell pass", title }, "✓");
+      if (passed === 0) return el("td", { class: "cell fail", title }, "✗");
+      return el("td", { class: "cell mixed", title }, `${passed}/${rs.length}`);
+    });
+    return el("tr", {}, el("td", {}, task), ...cells, el("td", { class: "num" }, `${solvedBy} of ${rows.length}`));
+  });
+  document.getElementById("grid").replaceChildren(el("thead", {}, head), el("tbody", {}, ...body));
+}
+
+const tip = document.getElementById("tip");
+
+function showTip(r, x, y) {
+  tip.replaceChildren(
+    el("div", { class: "tip-title" }, r.harness, badge(r.mock)),
+    el("div", {}, `Solved ${r.solved} of ${r.trials} tasks (${Math.round(r.rate * 100)}%)`),
+    el("div", {}, `Average cost per task: ${money(r.cost / r.trials)}`),
+    el("div", {}, `Cost per solved task: ${money(r.costPerSolved)}`),
+    el("div", {}, `Total cost: ${money(r.cost)}`),
+    el("div", {}, `Average time per task: ${seconds(r.avgTime)}`));
+  tip.hidden = false;
+  tip.style.left = Math.max(8, Math.min(x + 14, innerWidth - tip.offsetWidth - 8)) + "px";
+  tip.style.top = Math.max(8, y - tip.offsetHeight - 12) + "px";
+}
+
+function hideTip() {
+  tip.hidden = true;
+}
+
+function renderChart(rows) {
+  hideTip();
+  const bars = rows.map(r => {
+    const row = el("div", { class: "crow", tabindex: "0" },
+      el("div", {}, el("span", { class: "name" }, r.harness), badge(r.mock)),
+      el("div", { class: "plot" },
+        el("div", { class: r.mock ? "bar mock" : "bar", style: `width:${Math.max(r.rate * 100, 0.8).toFixed(1)}%` })),
+      el("div", { class: "clabel" }, el("strong", {}, `${r.solved} of ${r.trials}`), el("span", {}, " solved")));
+    row.addEventListener("mousemove", e => showTip(r, e.clientX, e.clientY));
+    row.addEventListener("mouseleave", hideTip);
+    row.addEventListener("focus", () => {
+      const box = row.getBoundingClientRect();
+      showTip(r, box.left + box.width / 2, box.top);
+    });
+    row.addEventListener("blur", hideTip);
+    return row;
+  });
+  const axis = el("div", { class: "crow axis" }, el("span"),
+    el("div", { class: "ticks" }, ...[0, 25, 50, 75, 100].map(t => el("span", { style: `left:${t}%` }, `${t}%`))),
+    el("span"));
+  document.getElementById("chart").replaceChildren(...bars, axis);
+}
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+function svg(tag, attrs = {}, text) {
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function niceStep(raw) {
+  const p = 10 ** Math.floor(Math.log10(raw));
+  const f = raw / p;
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
+}
+
+function renderScatter(rows) {
+  const box = document.getElementById("scatter");
+  const W = Math.max(320, box.clientWidth - 32), H = 320, L = 52, R = 36, T = 16, B = 48;
+  const maxCost = Math.max(0, ...rows.map(r => r.cost / r.trials)) || 0.001;
+  const step = niceStep(maxCost / 4);
+  const ticks = Math.ceil((maxCost * 1.1) / step);
+  const xMax = ticks * step;
+  const x = v => L + (v / xMax) * (W - L - R);
+  const y = v => T + (1 - v) * (H - T - B);
+  const root = svg("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, class: "scatter", role: "img",
+    "aria-label": "Share of tasks solved against average cost per task, one dot per harness" });
+  for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+    root.append(svg("line", { x1: L, x2: W - R, y1: y(t), y2: y(t), class: "grid" }));
+    root.append(svg("text", { x: L - 8, y: y(t) + 4, "text-anchor": "end", class: "tick" }, `${t * 100}%`));
+  }
+  for (let i = 0; i <= ticks; i++) {
+    root.append(svg("text", { x: x(i * step), y: H - B + 18, "text-anchor": "middle", class: "tick" }, money(i * step)));
+  }
+  root.append(svg("text", { x: L + (W - L - R) / 2, y: H - 6, "text-anchor": "middle", class: "axis-label" },
+    "Average model cost per task →"));
+  root.append(svg("text", { x: 14, y: T + (H - T - B) / 2, "text-anchor": "middle", class: "axis-label",
+    transform: `rotate(-90 14 ${T + (H - T - B) / 2})` }, "Tasks solved →"));
+  const ordered = [...rows].sort((a, b) => Number(b.mock) - Number(a.mock));
+  for (const r of ordered) {
+    const cx = x(r.cost / r.trials), cy = y(r.rate);
+    const right = cx < W - 150;
+    const pt = svg("g", { class: "pt", tabindex: "0" });
+    pt.append(
+      svg("circle", { cx, cy, r: 16, class: "hit" }),
+      svg("circle", { cx, cy, r: 7, class: r.mock ? "dot mock" : "dot" }),
+      svg("text", { x: right ? cx + 13 : cx - 13, y: cy + 4, "text-anchor": right ? "start" : "end", class: "plabel" },
+        r.mock ? `${r.harness} · mock` : r.harness));
+    pt.addEventListener("mousemove", e => showTip(r, e.clientX, e.clientY));
+    pt.addEventListener("mouseleave", hideTip);
+    pt.addEventListener("focus", () => {
+      const b = pt.getBoundingClientRect();
+      showTip(r, b.left + b.width / 2, b.top);
+    });
+    pt.addEventListener("blur", hideTip);
+    root.append(pt);
+  }
+  box.replaceChildren(root);
+}
+
+function renderStatus(measuredHarnesses) {
+  const status = document.getElementById("status");
+  const when = lastCheck ? ` Last checked ${lastCheck.toLocaleTimeString()}.` : "";
+  status.textContent = measuredHarnesses.size
+    ? `Measured: ${[...measuredHarnesses].sort().join(", ")}.${when}`
+    : `No measured results yet, so every row is mock.${when}`;
+}
+
+function render() {
+  const { records, measuredHarnesses } = activeRecords();
+  const rows = summarize(records, measuredHarnesses);
+  renderVerdict(rows);
+  renderChart(rows);
+  renderScatter(rows);
+  renderRanking(rows);
+  renderGrid(rows);
+  renderStatus(measuredHarnesses);
+}
+
+async function loadMeasured() {
+  lastFetch = Date.now();
+  const button = document.getElementById("refresh");
+  button.disabled = true;
+  try {
+    const res = await fetch(MEASURED_URL, { cache: "no-store" });
+    if (res.status === 200) {
+      const data = await res.json();
+      if (Array.isArray(data)) {
+        measured = data.filter(r => r && typeof r.harness === "string" && typeof r.task === "string");
+      }
+    }
+    lastCheck = new Date();
+  } catch (e) {
+  } finally {
+    button.disabled = false;
+    render();
+  }
+}
+
+function maybeLoad() {
+  if (document.hidden || Date.now() - lastFetch < POLL_MS) return;
+  loadMeasured();
+}
+
+document.getElementById("refresh").addEventListener("click", loadMeasured);
+document.addEventListener("visibilitychange", maybeLoad);
+window.addEventListener("resize", render);
+setInterval(maybeLoad, 5000);
+render();
+loadMeasured();
+</script>
+</body>
+</html>
